@@ -627,7 +627,7 @@ const Home = () => {
             {/* Social icons */}
             <div className="flex items-center gap-3">
               {[
-                { icon: <Instagram size={16} />, url: "https://www.instagram.com/official_kasi247/" },
+                { icon: <Instagram size={16} />, url: "https://www.instagram.com/kasi.official_ai" },
                 { icon: <Twitter size={16} />, url: "https://x.com/hq_kasi" },
                 { icon: <Linkedin size={16} />, url: "https://www.linkedin.com/company/122863967/" },
               ].map((soc, idx) => (
