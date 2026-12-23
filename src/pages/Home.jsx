@@ -134,8 +134,8 @@ const Home = () => {
     <div className="min-h-screen bg-[#F4F6F1] text-[#0B0F0C] font-bloop flex flex-col justify-between overflow-x-clip">
       <BlogNav />
 
-      <main className="flex-1 pt-28 sm:pt-36 pb-20 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-[1240px] mx-auto space-y-10 sm:space-y-12">
+      <main className="flex-1 pt-32 sm:pt-40 pb-20 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1320px] mx-auto space-y-10 sm:space-y-12">
           {/* Editorial Header */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-2">
             <div className="max-w-2xl">
