@@ -314,8 +314,8 @@ const ArticleDetail = () => {
     <div className="min-h-screen bg-[#F4F6F1] text-[#0B0F0C] font-bloop flex flex-col justify-between overflow-x-clip">
       <BlogNav />
 
-      <main className="flex-1 pt-28 sm:pt-36 pb-20 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-[1240px] mx-auto">
+      <main className="flex-1 pt-32 sm:pt-40 pb-20 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1320px] mx-auto">
           <Link
             to="/"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#ECEFE8] hover:bg-white text-xs font-semibold text-[#0B0F0C] transition-all mb-8"
