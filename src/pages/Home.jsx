@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Search, ArrowUpRight, Rss, Loader2, AlertTriangle, ArrowRight, Instagram, Twitter, Linkedin, Menu, X } from 'lucide-react';
+import { BookOpen, Search, Rss, AlertTriangle, ArrowRight, ArrowUpRight, X } from 'lucide-react';
 import api from '../api';
+import { BlogNav, BlogFooter } from '../components/BlogLayout';
 
 const CATEGORIES = [
   'All articles',
@@ -10,8 +11,19 @@ const CATEGORIES = [
   'How It Works',
   'Vendor Stories',
   'AI & Commerce',
-  'For Founders'
+  'For Founders',
 ];
+
+const CATEGORY_PILL_STYLES = {
+  Announcements: 'bg-[#E6F89C] text-[#0B0F0C]',
+  'Product Updates': 'bg-[#CCF4E8] text-[#0F5533]',
+  'How It Works': 'bg-[#ECEFE8] text-[#0B0F0C]',
+  'Vendor Stories': 'bg-[#FDE1D3] text-[#7C2D12]',
+  'AI & Commerce': 'bg-[#CCF4E8] text-[#0F5533]',
+  'For Founders': 'bg-[#E6F89C] text-[#0B0F0C]',
+};
+
+const getCategoryBadgeClass = (cat) => CATEGORY_PILL_STYLES[cat] || 'bg-[#ECEFE8] text-[#0B0F0C]';
 
 const Home = () => {
   const [posts, setPosts] = useState([]);
@@ -19,7 +31,6 @@ const Home = () => {
   const [error, setError] = useState('');
   const [activeCategory, setActiveCategory] = useState('All articles');
   const [searchQuery, setSearchQuery] = useState('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
 
   const fetchPosts = async () => {
@@ -27,8 +38,8 @@ const Home = () => {
       setLoading(true);
       setError('');
       const res = await api.get('/api/blog/posts');
-      setPosts(res.data);
-    } catch (err) {
+      setPosts(Array.isArray(res.data) ? res.data : []);
+    } catch {
       setError('Failed to load blog articles. Please check your network connection.');
     } finally {
       setLoading(false);
@@ -38,7 +49,7 @@ const Home = () => {
   const updateMetaTags = (metadata) => {
     const { title, description, url, image, type = 'website' } = metadata;
     document.title = title;
-    
+
     const setMeta = (attrName, attrValue, content) => {
       if (!content) return;
       let element = document.querySelector(`meta[${attrName}="${attrValue}"]`);
@@ -73,53 +84,40 @@ const Home = () => {
   useEffect(() => {
     fetchPosts();
     updateMetaTags({
-      title: "Kasi Blog - AI & Social Commerce in Africa",
-      description: "Read tutorials, vendor success stories, founder updates, and thought leadership on AI and social commerce in Africa from the Kasi team.",
+      title: 'Kasi Blog | Playbooks, Seller Stories & Product Updates',
+      description:
+        'Read tutorials, vendor success stories, founder updates, and thought leadership on AI and social commerce in Africa from the Kasi team.',
       url: window.location.href,
-      image: `${window.location.origin}/kasi.png`
+      image: `${window.location.origin}/kasi.png`,
     });
   }, []);
-
-  useEffect(() => {
-    const handleExternalLinks = () => {
-      const links = document.querySelectorAll('a[href^="https://usekasi.com"]');
-      links.forEach(link => {
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer');
-      });
-    };
-    handleExternalLinks();
-    const timer = setTimeout(handleExternalLinks, 500);
-    return () => clearTimeout(timer);
-  }, [posts]);
 
   useEffect(() => {
     setCurrentPage(1);
   }, [activeCategory, searchQuery]);
 
-  const filteredPosts = posts.filter(post => {
-    const matchesCategory = activeCategory === 'All articles' || 
-      post.category.toLowerCase() === activeCategory.toLowerCase();
-    
-    const matchesSearch = searchQuery === '' || 
-      post.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      (post.summary && post.summary.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      post.content.toLowerCase().includes(searchQuery.toLowerCase());
-      
+  const filteredPosts = posts.filter((post) => {
+    const matchesCategory =
+      activeCategory === 'All articles' ||
+      (post.category || '').toLowerCase() === activeCategory.toLowerCase();
+
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (post.title || '').toLowerCase().includes(q) ||
+      (post.summary && post.summary.toLowerCase().includes(q)) ||
+      (post.content || '').toLowerCase().includes(q);
+
     return matchesCategory && matchesSearch;
   });
 
-  const heroPost = filteredPosts.length > 0 ? filteredPosts[0] : null;
-  const gridPosts = filteredPosts.length > 1 ? filteredPosts.slice(1) : [];
+  const isUnfiltered = activeCategory === 'All articles' && searchQuery.trim() === '';
+  const heroPost = isUnfiltered && filteredPosts.length > 0 ? filteredPosts[0] : null;
+  const displayPosts = heroPost ? filteredPosts.slice(1) : filteredPosts;
 
-  const displayPosts = posts.length === 1 || activeCategory !== 'All articles' || searchQuery !== '' 
-    ? filteredPosts 
-    : gridPosts;
-
-  const postsPerPage = 15;
+  const postsPerPage = 12;
   const indexOfLastPost = currentPage * postsPerPage;
   const indexOfFirstPost = indexOfLastPost - postsPerPage;
-  
   const currentGridPosts = displayPosts.slice(indexOfFirstPost, indexOfLastPost);
   const totalPages = Math.ceil(displayPosts.length / postsPerPage);
 
@@ -127,524 +125,368 @@ const Home = () => {
     if (!dateString) return '';
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
-      month: 'long',
-      day: 'numeric'
+      month: 'short',
+      day: 'numeric',
     });
   };
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 font-sans tracking-tight antialiased flex flex-col">
-      
-      {/* ── HEADER ── */}
-      <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-gray-100">
-        <div className="max-w-[1200px] mx-auto px-6 h-20 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 py-2 group">
-            <img src="/kasi.png" alt="Kasi Logo" className="h-8 md:h-9 w-auto object-contain" />
-            <span className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-900 font-sans select-none">
-              kasi <span className="text-emerald-600 font-medium">blog</span>
-            </span>
-          </Link>
+    <div className="min-h-screen bg-[#F4F6F1] text-[#0B0F0C] font-bloop flex flex-col justify-between overflow-x-clip">
+      <BlogNav />
 
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-gray-600">
-            <a href="https://usekasi.com" className="hover:text-emerald-600 transition-colors flex items-center gap-0.5">
-              Visit Kasi <ArrowUpRight size={13} />
-            </a>
-            <a href="https://usekasi.com/pricing" className="hover:text-emerald-600 transition-colors">
-              Pricing
-            </a>
-            <a href="https://usekasi.com/login" className="hover:text-emerald-600 transition-colors">
-              Sign In
-            </a>
-            <a 
-              href="https://usekasi.com/signup" 
-              className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-full transition-all hover:scale-[1.02] font-bold text-center"
-            >
-              Start Free Trial
-            </a>
-          </nav>
-
-          {/* Mobile Menu Button */}
-          <button 
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-gray-650 hover:text-black focus:outline-none transition-colors"
-            aria-label="Toggle Menu"
-          >
-            {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
-        </div>
-
-        {/* Mobile Menu Overlay */}
-        {mobileMenuOpen && (
-          <div className="md:hidden fixed inset-x-0 top-20 bg-white border-b border-gray-150 shadow-xl z-40 py-6 px-6 flex flex-col gap-4 animate-in slide-in-from-top duration-200">
-            <a 
-              href="https://usekasi.com" 
-              className="text-gray-650 hover:text-emerald-650 font-bold text-base py-2 flex items-center gap-1 border-b border-gray-50"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Visit Kasi <ArrowUpRight size={14} />
-            </a>
-            <a 
-              href="https://usekasi.com/pricing" 
-              className="text-gray-650 hover:text-emerald-650 font-bold text-base py-2 border-b border-gray-50"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Pricing
-            </a>
-            <a 
-              href="https://usekasi.com/login" 
-              className="text-gray-650 hover:text-emerald-650 font-bold text-base py-2 border-b border-gray-50"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Sign In
-            </a>
-            <a 
-              href="https://usekasi.com/signup" 
-              className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-full font-bold text-center mt-2"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Start Free Trial
-            </a>
-          </div>
-        )}
-      </header>
-
-      {/* ── MAIN CONTENT ── */}
-      <main className="flex-1 max-w-[1200px] mx-auto px-6 py-10 w-full space-y-12">
-        
-        {error && (
-          <div className="p-5 bg-red-50 text-red-700 rounded-2xl flex items-center gap-3 border border-red-100 max-w-2xl mx-auto">
-            <AlertTriangle className="shrink-0" size={20} />
-            <p className="text-sm font-medium">{error}</p>
-          </div>
-        )}
-
-        {loading ? (
-          <div className="space-y-12 w-full animate-pulse">
-            {/* Hero Card Skeleton */}
-            <div className="w-full h-[440px] bg-gray-50 rounded-3xl p-8 md:p-14 flex flex-col justify-center gap-6 border border-gray-100">
-              <div className="h-4 bg-gray-200 rounded w-32" />
-              <div className="space-y-3">
-                <div className="h-8 bg-gray-200 rounded w-3/4" />
-                <div className="h-8 bg-gray-200 rounded w-1/2" />
-              </div>
-              <div className="h-4 bg-gray-200 rounded w-2/3" />
-              <div className="flex items-center gap-4 pt-4">
-                <div className="w-10 h-10 rounded-full bg-gray-200" />
-                <div className="space-y-2">
-                  <div className="h-4 bg-gray-200 rounded w-24" />
-                  <div className="h-3 bg-gray-200 rounded w-16" />
-                </div>
-              </div>
+      <main className="flex-1 pt-28 sm:pt-36 pb-20 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1240px] mx-auto space-y-10 sm:space-y-12">
+          {/* Editorial Header */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-2">
+            <div className="max-w-2xl">
+              <span className="font-mono-labels text-xs uppercase tracking-wider text-[#4E5851] block mb-3">
+                Endogenous · Kasi Journal
+              </span>
+              <h1 className="font-display font-normal text-4xl sm:text-5xl lg:text-[56px] text-[#0B0F0C] tracking-[-0.036em] leading-[1.06]">
+                Playbooks, seller stories & product dispatches.
+              </h1>
+              <p className="mt-4 text-base sm:text-lg text-[#4E5851] leading-relaxed">
+                Field notes on building AI agents for African social commerce — from WhatsApp negotiation mechanics to merchant fulfilment operations.
+              </p>
             </div>
 
-            {/* Tabs Filter Skeleton */}
-            <div className="border-b border-gray-100 pb-2 flex gap-3 overflow-hidden">
-              {[1, 2, 3, 4, 5].map(i => (
-                <div key={i} className="h-9 bg-gray-100 rounded-full w-24 shrink-0" />
-              ))}
-            </div>
-
-            {/* Grid Cards Skeleton */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 pt-4">
-              {[1, 2, 3].map(i => (
-                <div key={i} className="space-y-4 bg-white rounded-2xl p-4 border border-gray-100/50">
-                  <div className="w-full aspect-video bg-gray-100 rounded-xl" />
-                  <div className="h-4 bg-gray-250 rounded w-1/4" />
-                  <div className="h-6 bg-gray-200 rounded w-5/6" />
-                  <div className="space-y-2">
-                    <div className="h-4 bg-gray-200 rounded w-full" />
-                    <div className="h-4 bg-gray-200 rounded w-2/3" />
-                  </div>
-                  <div className="flex items-center gap-3 pt-3">
-                    <div className="w-8 h-8 rounded-full bg-gray-100" />
-                    <div className="space-y-1.5 flex-1">
-                      <div className="h-3 bg-gray-200 rounded w-20" />
-                      <div className="h-2.5 bg-gray-200 rounded w-12" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* ── HERO POST ── */}
-            {heroPost && (
-              <Link 
-                to={`/article/${heroPost.slug}`}
-                className="group block relative rounded-3xl overflow-hidden shadow-xl transition-all duration-500 hover:shadow-2xl hover:scale-[1.002] min-h-[440px]"
-              >
-                {/* Background Image / Glow */}
-                {heroPost.featured_image ? (
-                  <div 
-                    className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-[1.01]" 
-                    style={{ backgroundImage: `url(${heroPost.featured_image})` }}
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-gradient-to-tr from-gray-950 via-gray-900 to-emerald-950" />
+            {/* Search Pill + RSS */}
+            <div className="flex items-center gap-2.5 w-full lg:w-auto">
+              <div className="relative flex-1 lg:w-72">
+                <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#4E5851]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search articles..."
+                  className="w-full pl-10 pr-9 py-2.5 rounded-full bg-white border border-[#E4E8DF] text-sm text-[#0B0F0C] placeholder-[#8A948D] focus:outline-none focus:border-[#1A7A4A] focus:ring-2 focus:ring-[#1A7A4A]/15 transition-all shadow-2xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#4E5851] hover:text-[#0B0F0C] cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
                 )}
-                
-                {/* Left-to-Right / Bottom-to-Top Overlay for Readability */}
-                <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-gray-950/95 via-gray-950/70 to-transparent" />
-                
-                {/* Content Overlay */}
-                <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-8 p-8 md:p-14 min-h-[440px] items-center">
-                  <div className="md:col-span-8 space-y-6">
-                    {/* Meta Info */}
-                    <div className="flex items-center gap-2.5 text-xs font-semibold text-gray-300">
-                      <span>{formatDate(heroPost.published_at || heroPost.created_at)}</span>
-                      <span>•</span>
-                      <span>{heroPost.read_time} min read</span>
-                    </div>
+              </div>
+              <a
+                href="/feed"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 rounded-full bg-white border border-[#E4E8DF] text-[#4E5851] hover:text-[#0B0F0C] hover:bg-[#ECEFE8] flex items-center justify-center transition-colors shrink-0 shadow-2xs"
+                title="RSS Feed"
+              >
+                <Rss size={16} />
+              </a>
+            </div>
+          </div>
 
-                    {/* Title */}
-                    <h2 className="text-2xl md:text-4xl font-extrabold text-white leading-tight group-hover:text-emerald-400 transition-colors">
-                      {heroPost.title}
-                    </h2>
+          {/* Category Filter Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {CATEGORIES.map((cat) => {
+              const isActive = activeCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setActiveCategory(cat)}
+                  className={`px-4 py-2 rounded-full text-[13px] font-medium transition-all whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-[#0B0F0C] text-white shadow-2xs'
+                      : 'bg-[#ECEFE8]/85 text-[#4E5851] hover:text-[#0B0F0C] hover:bg-white'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
 
-                    {/* Summary Snippet */}
-                    {heroPost.summary && (
-                      <p className="text-gray-300 leading-relaxed text-sm md:text-base line-clamp-3 font-medium">
-                        {heroPost.summary}
-                      </p>
-                    )}
+          {error && (
+            <div className="p-5 bg-[#FEF3F2] text-[#D92D20] rounded-[24px] flex items-center gap-3 border border-[#D92D20]/15 max-w-2xl">
+              <AlertTriangle className="shrink-0" size={20} />
+              <p className="text-sm font-medium">{error}</p>
+            </div>
+          )}
 
-                    {/* Author Row */}
-                    <div className="flex items-center gap-3.5 pt-4">
-                      {heroPost.author_image ? (
-                        <img src={heroPost.author_image} alt={heroPost.author_name} className="w-10 h-10 rounded-full border border-white/10 object-cover" />
-                      ) : (
-                        <div className="w-10 h-10 rounded-full bg-emerald-550/20 flex items-center justify-center text-emerald-300 border border-emerald-550/30">
-                          {heroPost.author_name.charAt(0)}
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-sm font-bold text-white leading-none">{heroPost.author_name}</p>
-                        <p className="text-xs text-gray-300 mt-1">{heroPost.author_role}</p>
-                      </div>
-                    </div>
+          {loading ? (
+            <div className="space-y-10 animate-pulse">
+              <div className="bg-white rounded-[36px] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 aspect-[16/10] rounded-[26px] bg-[#ECEFE8]" />
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="h-6 w-28 rounded-full bg-[#ECEFE8]" />
+                  <div className="h-9 w-11/12 rounded-2xl bg-[#ECEFE8]" />
+                  <div className="h-9 w-3/4 rounded-2xl bg-[#ECEFE8]" />
+                  <div className="h-4 w-full rounded-full bg-[#ECEFE8]" />
+                  <div className="h-4 w-2/3 rounded-full bg-[#ECEFE8]" />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="bg-white rounded-[32px] p-5 space-y-4">
+                    <div className="w-full aspect-[16/10] rounded-[22px] bg-[#ECEFE8]" />
+                    <div className="h-5 w-24 rounded-full bg-[#ECEFE8]" />
+                    <div className="h-6 w-5/6 rounded-xl bg-[#ECEFE8]" />
+                    <div className="h-4 w-full rounded-full bg-[#ECEFE8]" />
                   </div>
-                </div>
-              </Link>
-            )}
-
-            {/* ── FILTER CHIPS NAVIGATION & RSS ── */}
-            <div className="pt-6">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 -mb-4 pr-4 scroll-smooth no-scrollbar">
-                  {CATEGORIES.map(cat => (
-                    <button
-                      key={cat}
-                      onClick={() => setActiveCategory(cat)}
-                      className={`px-4 py-2 rounded-full text-[13px] font-bold transition-all whitespace-nowrap ${
-                        activeCategory === cat
-                          ? 'bg-black text-white'
-                          : 'text-gray-500 hover:text-black hover:bg-gray-100'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-                
-                <a href="/feed" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-black transition-colors pb-1.5" title="RSS Feed">
-                  <Rss size={16} />
-                </a>
+                ))}
               </div>
             </div>
-
-            {/* ── GRID OF OTHER ARTICLES ── */}
-            {filteredPosts.length === 0 ? (
-              <div className="text-center py-20 bg-gray-50 rounded-3xl border border-gray-100">
-                <BookOpen className="w-10 h-10 text-gray-400 mx-auto mb-3" />
-                <p className="text-gray-500 font-medium">No articles found matching this category.</p>
+          ) : filteredPosts.length === 0 ? (
+            /* Warm On-Brand Empty State */
+            <div className="bg-white rounded-[36px] p-10 sm:p-16 text-center shadow-[0_12px_40px_-16px_rgba(11,15,12,0.06)] max-w-3xl mx-auto space-y-5">
+              <div className="w-14 h-14 rounded-full bg-[#CCF4E8] text-[#1A7A4A] flex items-center justify-center mx-auto">
+                <BookOpen size={24} />
               </div>
-            ) : (
-              <div className="space-y-10">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 pt-4">
-                  {currentGridPosts.map((post) => (
-                    <Link 
-                      key={post.id} 
-                      to={`/article/${post.slug}`}
-                      className="group flex flex-col bg-white rounded-2xl p-4 border border-gray-100 hover:border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 hover:scale-[1.01]"
-                    >
-                      {/* Aspect Ratio Video Image Box */}
-                      <div className="w-full aspect-video bg-gray-50 overflow-hidden relative rounded-xl border border-gray-100/50">
-                        {post.featured_image ? (
-                          <img 
-                            src={post.featured_image} 
-                            alt={post.title} 
-                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500" 
+              <h2 className="font-display text-2xl sm:text-3xl text-[#0B0F0C] tracking-[-0.03em]">
+                {posts.length === 0
+                  ? 'Fresh stories from the Kasi team are on the way.'
+                  : 'No articles matched your filter.'}
+              </h2>
+              <p className="text-sm sm:text-base text-[#4E5851] max-w-md mx-auto leading-relaxed">
+                {posts.length === 0
+                  ? 'We are preparing deep dives on social DM sales automation, distance-priced delivery, and real merchant case studies across Nigeria.'
+                  : 'Try clearing your search query or switching back to all categories.'}
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                {posts.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCategory('All articles');
+                      setSearchQuery('');
+                    }}
+                    className="pill-btn-dark px-6 py-3 text-sm cursor-pointer"
+                  >
+                    View all articles
+                  </button>
+                ) : (
+                  <>
+                    <a href="https://usekasi.com/try" className="pill-btn-dark px-6 py-3 text-sm">
+                      <span>Try live Kasi demo</span>
+                      <ArrowRight size={15} />
+                    </a>
+                    <a href="https://usekasi.com/how-it-works" className="pill-btn-pale px-6 py-3 text-sm">
+                      <span>See how Kasi works</span>
+                      <ArrowUpRight size={15} />
+                    </a>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-12">
+              {/* Featured Hero Article (Split Editorial Card matching usekasi.com) */}
+              {heroPost && (
+                <Link
+                  to={`/article/${heroPost.slug}`}
+                  className="group bg-white rounded-[36px] p-5 sm:p-8 shadow-[0_12px_40px_-16px_rgba(11,15,12,0.06)] hover:shadow-[0_20px_54px_-16px_rgba(11,15,12,0.12)] transition-all duration-300 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center"
+                >
+                  <div className="lg:col-span-7 w-full aspect-[16/10] rounded-[26px] bg-[#ECEFE8] overflow-hidden relative">
+                    {heroPost.featured_image ? (
+                      <img
+                        src={heroPost.featured_image}
+                        alt={heroPost.title}
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#0B0F0C] via-[#13291E] to-[#1A7A4A] flex flex-col justify-between p-8 text-white">
+                        <span className="font-mono-labels text-[11px] uppercase tracking-wider text-[#DBF361]">
+                          Featured Dispatch
+                        </span>
+                        <p className="font-display text-2xl sm:text-3xl text-white/90 leading-snug line-clamp-3">
+                          {heroPost.title}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-5 flex flex-col justify-between space-y-5 px-1 sm:px-2">
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-semibold ${getCategoryBadgeClass(
+                            heroPost.category
+                          )}`}
+                        >
+                          {heroPost.category}
+                        </span>
+                        <span className="font-mono-labels text-[11px] text-[#4E5851] uppercase">
+                          {formatDate(heroPost.published_at || heroPost.created_at)} · {heroPost.read_time} min read
+                        </span>
+                      </div>
+
+                      <h2 className="font-display font-medium text-2xl sm:text-3xl lg:text-[34px] text-[#0B0F0C] tracking-[-0.03em] leading-[1.15] group-hover:text-[#1A7A4A] transition-colors">
+                        {heroPost.title}
+                      </h2>
+
+                      {heroPost.summary && (
+                        <p className="text-[#4E5851] text-[15.5px] leading-relaxed line-clamp-3">
+                          {heroPost.summary}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-4 border-t border-[#E4E8DF] flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        {heroPost.author_image ? (
+                          <img
+                            src={heroPost.author_image}
+                            alt={heroPost.author_name}
+                            className="w-10 h-10 rounded-full object-cover bg-[#ECEFE8]"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-300 bg-gradient-to-tr from-gray-50 to-emerald-50/10">
-                            <BookOpen size={30} />
+                          <div className="w-10 h-10 rounded-full bg-[#CCF4E8] text-[#1A7A4A] flex items-center justify-center font-semibold text-sm">
+                            {(heroPost.author_name || 'K').charAt(0)}
+                          </div>
+                        )}
+                        <div>
+                          <p className="text-sm font-semibold text-[#0B0F0C] leading-none">{heroPost.author_name}</p>
+                          <p className="text-xs text-[#4E5851] mt-1">{heroPost.author_role}</p>
+                        </div>
+                      </div>
+
+                      <span className="w-9 h-9 rounded-full bg-[#ECEFE8] group-hover:bg-[#DBF361] text-[#0B0F0C] flex items-center justify-center transition-colors shrink-0">
+                        <ArrowRight size={16} />
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              )}
+
+              {/* Grid of Articles */}
+              {currentGridPosts.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+                  {currentGridPosts.map((post) => (
+                    <Link
+                      key={post.id}
+                      to={`/article/${post.slug}`}
+                      className="group flex flex-col bg-white rounded-[32px] p-5 shadow-[0_12px_40px_-16px_rgba(11,15,12,0.06)] hover:shadow-[0_20px_50px_-16px_rgba(11,15,12,0.12)] hover:-translate-y-1 transition-all duration-300"
+                    >
+                      <div className="w-full aspect-[16/10] bg-[#ECEFE8] overflow-hidden relative rounded-[22px]">
+                        {post.featured_image ? (
+                          <img
+                            src={post.featured_image}
+                            alt={post.title}
+                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#4E5851] bg-[#ECEFE8]">
+                            <BookOpen size={28} />
                           </div>
                         )}
                       </div>
 
-                      {/* Description Details */}
-                      <div className="pt-4 flex-1 flex flex-col justify-between space-y-3">
-                        <div className="space-y-2">
-                          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
-                            {post.category}
+                      <div className="pt-5 flex-1 flex flex-col justify-between space-y-4 px-1">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`px-3 py-1 rounded-full text-[11px] font-semibold ${getCategoryBadgeClass(
+                                post.category
+                              )}`}
+                            >
+                              {post.category}
+                            </span>
+                            <span className="font-mono-labels text-[11px] text-[#4E5851]">
+                              {post.read_time} min
+                            </span>
                           </div>
-                          <h3 className="text-lg font-bold text-gray-900 leading-snug group-hover:text-emerald-600 transition-colors line-clamp-2">
+
+                          <h3 className="font-display font-medium text-xl text-[#0B0F0C] leading-snug tracking-[-0.02em] group-hover:text-[#1A7A4A] transition-colors line-clamp-2">
                             {post.title}
                           </h3>
+
                           {post.summary && (
-                            <p className="text-gray-500 text-sm line-clamp-2 leading-relaxed">
-                              {post.summary}
-                            </p>
+                            <p className="text-[#4E5851] text-sm line-clamp-2 leading-relaxed">{post.summary}</p>
                           )}
                         </div>
 
-                        {/* Author Details & Date */}
-                        <div className="flex items-center gap-3 pt-3 border-t border-gray-50">
+                        <div className="flex items-center gap-3 pt-3.5 border-t border-[#E4E8DF]">
                           {post.author_image ? (
-                            <img src={post.author_image} alt={post.author_name} className="w-7 h-7 rounded-full object-cover shrink-0" />
+                            <img
+                              src={post.author_image}
+                              alt={post.author_name}
+                              className="w-8 h-8 rounded-full object-cover shrink-0 bg-[#ECEFE8]"
+                            />
                           ) : (
-                            <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0">
-                              {post.author_name.charAt(0)}
+                            <div className="w-8 h-8 rounded-full bg-[#CCF4E8] text-[#1A7A4A] flex items-center justify-center font-semibold text-xs shrink-0">
+                              {(post.author_name || 'K').charAt(0)}
                             </div>
                           )}
-                          <div className="min-w-0 flex-1 flex items-center justify-between">
-                            <div>
-                              <p className="text-xs font-bold text-gray-800 leading-none">{post.author_name}</p>
-                              <p className="text-[10px] text-gray-400 mt-0.5">{post.author_role}</p>
+                          <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+                            <div className="truncate">
+                              <p className="text-xs font-semibold text-[#0B0F0C] leading-none truncate">
+                                {post.author_name}
+                              </p>
+                              <p className="text-[11px] text-[#4E5851] mt-0.5 truncate">{post.author_role}</p>
                             </div>
-                            <span className="text-[10px] text-gray-400 font-semibold">{formatDate(post.published_at || post.created_at)}</span>
+                            <span className="font-mono-labels text-[10.5px] text-[#4E5851] shrink-0">
+                              {formatDate(post.published_at || post.created_at)}
+                            </span>
                           </div>
                         </div>
                       </div>
                     </Link>
                   ))}
                 </div>
+              )}
 
-                {/* Pagination Controls */}
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-2 pt-6 border-t border-gray-100">
-                    <button
-                      onClick={() => {
-                        setCurrentPage(prev => Math.max(prev - 1, 1));
-                        window.scrollTo({ top: 350, behavior: 'smooth' });
-                      }}
-                      disabled={currentPage === 1}
-                      className="px-4 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:hover:bg-transparent cursor-pointer"
-                    >
-                      Previous
-                    </button>
-                    
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                      <button
-                        key={page}
-                        onClick={() => {
-                          setCurrentPage(page);
-                          window.scrollTo({ top: 350, behavior: 'smooth' });
-                        }}
-                        className={`w-9 h-9 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                          currentPage === page
-                            ? 'bg-emerald-600 text-white border border-emerald-600'
-                            : 'border border-gray-200 text-gray-600 hover:bg-gray-50'
-                        }`}
-                      >
-                        {page}
-                      </button>
-                    ))}
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-2 pt-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentPage((prev) => Math.max(prev - 1, 1));
+                      window.scrollTo({ top: 280, behavior: 'smooth' });
+                    }}
+                    disabled={currentPage === 1}
+                    className="pill-btn-pale px-5 py-2.5 text-xs disabled:opacity-45 cursor-pointer"
+                  >
+                    Previous
+                  </button>
 
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                     <button
+                      key={page}
+                      type="button"
                       onClick={() => {
-                        setCurrentPage(prev => Math.min(prev + 1, totalPages));
-                        window.scrollTo({ top: 350, behavior: 'smooth' });
+                        setCurrentPage(page);
+                        window.scrollTo({ top: 280, behavior: 'smooth' });
                       }}
-                      disabled={currentPage === totalPages}
-                      className="px-4 py-2 text-xs font-bold border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:hover:bg-transparent cursor-pointer"
+                      className={`w-9 h-9 text-xs font-semibold rounded-full transition-all cursor-pointer ${
+                        currentPage === page
+                          ? 'bg-[#0B0F0C] text-white'
+                          : 'bg-white text-[#4E5851] hover:bg-[#ECEFE8]'
+                      }`}
                     >
-                      Next
+                      {page}
                     </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+                      window.scrollTo({ top: 280, behavior: 'smooth' });
+                    }}
+                    disabled={currentPage === totalPages}
+                    className="pill-btn-pale px-5 py-2.5 text-xs disabled:opacity-45 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </main>
 
-      {/* ── NEUBRUTALIST REBRAND DARK FOOTER (Identical to usekasi.com main site) ── */}
-      <footer className="bg-[#0A0A0A] text-[#9ca3af] py-20 font-sans select-none text-left border-t border-black">
-        <div className="max-w-[1200px] mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-12 mb-16 items-start">
-            {/* Column 1 — Brand */}
-            <div className="lg:col-span-4 space-y-5">
-              <span className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                <img
-                  src="/kasi.png"
-                  alt="Kasi"
-                  className="w-6 h-6 object-contain shrink-0 select-none"
-                />
-                <span>Kasi AI</span>
-              </span>
-              <p className="text-[15px] text-white/55 leading-relaxed font-medium max-w-xs mt-4">
-                Your AI sales agent that never sleeps.
-              </p>
-            </div>
-
-            {/* Column 2 — PRODUCT */}
-            <div className="lg:col-span-3 space-y-4">
-              <h4 className="text-[12px] font-bold text-white/40 uppercase tracking-widest">
-                PRODUCT
-              </h4>
-              <ul className="space-y-3 text-[15px] font-medium">
-                <li>
-                  <a href="https://usekasi.com#dms" className="text-white/70 hover:text-white transition-colors">
-                    Direct Messages
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#invoices" className="text-white/70 hover:text-white transition-colors">
-                    Invoices & Payments
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#negotiation" className="text-white/70 hover:text-white transition-colors">
-                    Negotiations
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#logistics" className="text-white/70 hover:text-white transition-colors">
-                    Logistics
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#bookings" className="text-white/70 hover:text-white transition-colors">
-                    Booking & Scheduling
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#customer-intelligence" className="text-white/70 hover:text-white transition-colors">
-                    Customer Intelligence
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#pricing" className="text-white/70 hover:text-white transition-colors">
-                    Pricing
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            {/* Column 3 — INTEGRATIONS */}
-            <div className="lg:col-span-3 space-y-4">
-              <h4 className="text-[12px] font-bold text-white/40 uppercase tracking-widest">
-                INTEGRATIONS
-              </h4>
-              <ul className="space-y-3 text-[15px] font-medium text-white/70">
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    WhatsApp API
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Instagram DMs
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Facebook Messenger
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Telegram
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Paystack
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Google Calendar
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            {/* Column 4 — COMPANY */}
-            <div className="lg:col-span-2 space-y-4">
-              <h4 className="text-[12px] font-bold text-white/40 uppercase tracking-widest">
-                COMPANY
-              </h4>
-              <ul className="space-y-3 text-[15px] font-medium text-white/70">
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    About Endogenous
-                  </a>
-                </li>
-                <li>
-                  <a href="https://blog.usekasi.com" className="hover:text-white transition-colors">
-                    Blog
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Careers
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com/privacy" className="hover:text-white transition-colors">
-                    Privacy Policy
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com/terms" className="hover:text-white transition-colors">
-                    Terms of Service
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com/data-deletion" className="hover:text-white transition-colors">
-                    Data Deletion
-                  </a>
-                </li>
-                <li>
-                  <a href="mailto:support@usekasi.com" className="hover:text-white transition-colors">
-                    Contact
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Bottom Bar */}
-          <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-            <span className="text-[13px] text-white/40 font-medium">
-              © 2026 Endogenous Technologies. All rights reserved.
-            </span>
-
-            {/* Social icons */}
-            <div className="flex items-center gap-3">
-              {[
-                { icon: <Instagram size={16} />, url: "https://www.instagram.com/kasi.official_ai" },
-                { icon: <Twitter size={16} />, url: "https://x.com/hq_kasi" },
-                { icon: <Linkedin size={16} />, url: "https://www.linkedin.com/company/122863967/" },
-              ].map((soc, idx) => (
-                <a
-                  key={idx}
-                  href={soc.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-8 h-8 rounded-full border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:border-white transition-all"
-                >
-                  {soc.icon}
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </footer>
+      <BlogFooter />
     </div>
   );
 };

@@ -1,55 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Linkedin, Twitter, Link2, Clock, Loader2, AlertTriangle, Instagram, Rss, BookOpen } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Link2, Check, AlertTriangle, BookOpen } from 'lucide-react';
 import api from '../api';
+import { BlogNav, BlogFooter } from '../components/BlogLayout';
 
-// Simple Markdown to HTML parser
+const slugifyHeading = (text) =>
+  (text || '')
+    .replace(/<[^>]*>/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-');
+
+// Parse legacy Markdown posts into clean HTML
 const parseMarkdown = (markdown) => {
   if (!markdown) return '';
-  
+
   let html = markdown
-    // Escape HTML tags to prevent XSS
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    // Restore > for blockquotes specifically
     .replace(/^&gt;\s+(.*)$/gim, '<blockquote>$1</blockquote>')
-    // Headings (with id attributes for table of contents anchors)
-    .replace(/^### (.*$)/gim, (match, p1) => {
-      const id = p1.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
-      return `<h3 id="${id}" class="text-lg font-bold text-gray-900 mt-6 mb-3 scroll-mt-24">${p1}</h3>`;
-    })
-    .replace(/^## (.*$)/gim, (match, p1) => {
-      const id = p1.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
-      return `<h2 id="${id}" class="text-xl font-bold text-gray-900 mt-8 mb-4 border-b pb-1.5 scroll-mt-24">${p1}</h2>`;
-    })
-    .replace(/^# (.*$)/gim, (match, p1) => {
-      const id = p1.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
-      return `<h1 id="${id}" class="text-2xl font-extrabold text-gray-900 mt-10 mb-5 scroll-mt-24">${p1}</h1>`;
-    })
-    // Bold
-    .replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-gray-900">$1</strong>')
-    // Italic
-    .replace(/\*(.*?)\*/g, '<em class="italic">$1</em>')
-    // Inline code
-    .replace(/`(.*?)`/g, '<code class="px-1.5 py-0.5 bg-gray-150 rounded font-mono text-sm text-emerald-600">$1</code>')
-    // Images
-    .replace(/!\[(.*?)\]\((.*?)\)/g, '<img src="$2" alt="$1" class="rounded-2xl my-6 mx-auto max-h-[450px] object-cover shadow-md w-full" />')
-    // Links
-    .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-emerald-600 hover:text-emerald-700 font-semibold underline">$1</a>')
-    // Lists
-    .replace(/^\s*[-*+]\s+(.*)$/gim, '<li class="ml-6 list-disc text-gray-650 my-1">$1</li>');
+    .replace(/^### (.*$)/gim, (_, p1) => `<h3 id="${slugifyHeading(p1)}">${p1}</h3>`)
+    .replace(/^## (.*$)/gim, (_, p1) => `<h2 id="${slugifyHeading(p1)}">${p1}</h2>`)
+    .replace(/^# (.*$)/gim, (_, p1) => `<h1 id="${slugifyHeading(p1)}">${p1}</h1>`)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/`(.*?)`/g, '<code>$1</code>')
+    .replace(/!\[(.*?)\]\((.*?)\)/g, '<img src="$2" alt="$1" />')
+    .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/^\s*[-*+]\s+(.*)$/gim, '<li>$1</li>');
 
   const lines = html.split('\n');
-  let result = [];
+  const result = [];
   let inList = false;
 
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i].trim();
-
+    const line = lines[i].trim();
     if (line.startsWith('<li')) {
       if (!inList) {
-        result.push('<ul class="my-4">');
+        result.push('<ul>');
         inList = true;
       }
       result.push(lines[i]);
@@ -58,34 +48,34 @@ const parseMarkdown = (markdown) => {
         result.push('</ul>');
         inList = false;
       }
-
       if (line.startsWith('<blockquote>')) {
         let quoteContent = line.replace('<blockquote>', '').replace('</blockquote>', '');
-        
-        let alertClass = "border-l-4 border-emerald-500 bg-emerald-50/40 p-4 my-6 rounded-r-xl";
-        let alertLabel = "NOTE";
-        
+        let boxBg = 'bg-[#CCF4E8]/55 border-[#1A7A4A]';
+        let alertLabel = 'NOTE';
+
         if (quoteContent.startsWith('[!NOTE]')) {
           quoteContent = quoteContent.replace('[!NOTE]', '').trim();
-          alertClass = "border-l-4 border-blue-500 bg-blue-50/40 p-4 my-6 rounded-r-xl";
-          alertLabel = "💡 NOTE";
+          boxBg = 'bg-[#ECEFE8] border-[#0B0F0C]';
+          alertLabel = 'NOTE';
         } else if (quoteContent.startsWith('[!TIP]')) {
           quoteContent = quoteContent.replace('[!TIP]', '').trim();
-          alertClass = "border-l-4 border-green-500 bg-green-50/40 p-4 my-6 rounded-r-xl";
-          alertLabel = "⚡ TIP";
+          boxBg = 'bg-[#CCF4E8]/60 border-[#1A7A4A]';
+          alertLabel = 'TIP';
         } else if (quoteContent.startsWith('[!WARNING]')) {
           quoteContent = quoteContent.replace('[!WARNING]', '').trim();
-          alertClass = "border-l-4 border-amber-500 bg-amber-50/40 p-4 my-6 rounded-r-xl";
-          alertLabel = "⚠️ WARNING";
+          boxBg = 'bg-[#FDE1D3]/70 border-[#9A3412]';
+          alertLabel = 'WARNING';
         } else if (quoteContent.startsWith('[!IMPORTANT]')) {
           quoteContent = quoteContent.replace('[!IMPORTANT]', '').trim();
-          alertClass = "border-l-4 border-red-500 bg-red-50/40 p-4 my-6 rounded-r-xl";
-          alertLabel = "🔥 IMPORTANT";
+          boxBg = 'bg-[#E6F89C]/75 border-[#0B0F0C]';
+          alertLabel = 'IMPORTANT';
         }
 
-        result.push(`<div class="${alertClass}"><span class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">${alertLabel}</span><p class="text-gray-700 text-sm leading-relaxed">${quoteContent}</p></div>`);
+        result.push(
+          `<div class="border-l-4 ${boxBg} p-4 my-6 rounded-r-2xl"><span class="block font-mono-labels text-[10px] font-semibold text-[#4E5851] uppercase tracking-wider mb-1">${alertLabel}</span><p class="text-[#0B0F0C] text-sm leading-relaxed m-0">${quoteContent}</p></div>`
+        );
       } else if (line !== '' && !line.startsWith('<h') && !line.startsWith('<div')) {
-        result.push(`<p class="text-gray-700 leading-relaxed my-4 text-base">${lines[i]}</p>`);
+        result.push(`<p>${lines[i]}</p>`);
       } else {
         result.push(lines[i]);
       }
@@ -93,69 +83,69 @@ const parseMarkdown = (markdown) => {
   }
 
   if (inList) result.push('</ul>');
-
   return result.join('\n');
 };
 
-const extractHeadings = (markdown) => {
-  if (!markdown) return [];
-  const lines = markdown.split('\n');
+/**
+ * Normalizes both Tiptap HTML and Markdown into anchor-ready HTML + extracted TOC headings.
+ */
+const prepareArticleHtmlAndToc = (rawContent) => {
+  if (!rawContent) return { html: '', headings: [] };
+  const isHtml = rawContent.trim().startsWith('<');
+  const baseHtml = isHtml ? rawContent : parseMarkdown(rawContent);
+
   const headings = [];
-  
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line.startsWith('## ')) {
-      const title = line.replace('## ', '').trim();
-      const id = title.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
-      headings.push({ title, id, level: 2 });
-    } else if (line.startsWith('### ')) {
-      const title = line.replace('### ', '').trim();
-      const id = title.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-');
-      headings.push({ title, id, level: 3 });
+  const usedIds = new Set();
+
+  const htmlWithIds = baseHtml.replace(/<h([23])([^>]*)>([\s\S]*?)<\/h\1>/gi, (match, levelStr, attrs, inner) => {
+    const level = Number(levelStr);
+    const plainTitle = inner.replace(/<[^>]*>/g, '').trim();
+    if (!plainTitle) return match;
+
+    let baseId = slugifyHeading(plainTitle) || `section-${headings.length + 1}`;
+    let uniqueId = baseId;
+    let suffix = 2;
+    while (usedIds.has(uniqueId)) {
+      uniqueId = `${baseId}-${suffix++}`;
     }
-  }
-  return headings;
+    usedIds.add(uniqueId);
+    headings.push({ title: plainTitle, id: uniqueId, level });
+
+    if (/\bid\s*=/i.test(attrs)) {
+      return match;
+    }
+    return `<h${level} id="${uniqueId}"${attrs}>${inner}</h${level}>`;
+  });
+
+  return { html: htmlWithIds, headings };
 };
 
 const FOUNDER_ENTITIES = {
   'omobolaji durojaiye': {
     name: 'Omobolaji Durojaiye',
     jobTitle: 'Co-Founder and CTO',
-    sameAs: [
-      'https://www.linkedin.com/in/omobolaji-durojaiye-527872294/',
-      'https://x.com/bjtolu'
-    ]
+    sameAs: ['https://www.linkedin.com/in/omobolaji-durojaiye-527872294/', 'https://x.com/bjtolu'],
   },
   'temidayo aderibigbe': {
     name: 'Temidayo Aderibigbe',
     jobTitle: 'Co-Founder and CEO',
-    sameAs: [
-      'https://www.linkedin.com/in/temidayo-aderibigbe-897a1731b/'
-    ]
+    sameAs: ['https://www.linkedin.com/in/temidayo-aderibigbe-897a1731b/'],
   },
   'euodia peleg': {
     name: 'Euodia Peleg',
     jobTitle: 'Co-Founder and CMO',
-    sameAs: [
-      'https://www.linkedin.com/in/euodia-peleg-388103415/'
-    ]
-  }
+    sameAs: ['https://www.linkedin.com/in/euodia-peleg-388103415/'],
+  },
 };
 
 const resolveAuthorEntity = (authorName) => {
   const norm = (authorName || '').toLowerCase().trim();
-  if (norm.includes('bolaji') || norm.includes('durojaiye')) {
-    return FOUNDER_ENTITIES['omobolaji durojaiye'];
-  }
-  if (norm.includes('temi') || norm.includes('aderibigbe')) {
-    return FOUNDER_ENTITIES['temidayo aderibigbe'];
-  }
-  if (norm.includes('euodia') || norm.includes('peleg')) {
-    return FOUNDER_ENTITIES['euodia peleg'];
-  }
+  if (norm.includes('bolaji') || norm.includes('durojaiye')) return FOUNDER_ENTITIES['omobolaji durojaiye'];
+  if (norm.includes('temi') || norm.includes('aderibigbe')) return FOUNDER_ENTITIES['temidayo aderibigbe'];
+  if (norm.includes('euodia') || norm.includes('peleg')) return FOUNDER_ENTITIES['euodia peleg'];
   return {
     name: authorName || 'Omobolaji Durojaiye',
-    sameAs: ['https://www.linkedin.com/in/omobolaji-durojaiye-527872294/']
+    sameAs: ['https://www.linkedin.com/in/omobolaji-durojaiye-527872294/'],
   };
 };
 
@@ -167,31 +157,48 @@ const ArticleDetail = () => {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const fetchPostAndRelated = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      
-      // Fetch current post
-      const res = await api.get(`/api/blog/posts/${slug}`);
-      setPost(res.data);
-      document.title = `${res.data.title} | Kasi Blog`;
-      
-      // Fetch all posts to filter for related articles
-      const allRes = await api.get('/api/blog/posts');
-      setAllPosts(allRes.data);
-      
-    } catch (err) {
-      setError('Article not found or has been taken offline.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    const fetchPostAndRelated = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const res = await api.get(`/api/blog/posts/${slug}`);
+        if (!active) return;
+        setPost(res.data);
 
-  const updateMetaTags = (metadata, currentPost) => {
-    const { title, description, url, image, type = 'article', category, publishedTime, authorName } = metadata;
+        const allRes = await api.get('/api/blog/posts');
+        if (!active) return;
+        setAllPosts(Array.isArray(allRes.data) ? allRes.data : []);
+      } catch {
+        if (active) setError('Article not found or has been unpublished.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchPostAndRelated();
+
+    return () => {
+      active = false;
+      document.title = 'Kasi Blog | Playbooks, Seller Stories & Product Updates';
+      ['article:published_time', 'article:section', 'article:author'].forEach((prop) => {
+        const el = document.querySelector(`meta[property="${prop}"]`);
+        if (el) el.remove();
+      });
+      const schemaScript = document.getElementById('article-jsonld');
+      if (schemaScript) schemaScript.remove();
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    if (!post) return;
+    const canonicalUrl = `https://blog.usekasi.com/article/${post.slug}`;
+    const title = `${post.title} | Kasi Blog`;
+    const description = post.summary || 'Read the article on the Kasi Blog.';
+    const image = post.featured_image || 'https://usekasi.com/kasi.png';
+
     document.title = title;
-    
     const setMeta = (attrName, attrValue, content) => {
       if (!content) return;
       let element = document.querySelector(`meta[${attrName}="${attrValue}"]`);
@@ -207,16 +214,15 @@ const ArticleDetail = () => {
     setMeta('property', 'og:title', title);
     setMeta('property', 'og:description', description);
     setMeta('property', 'og:image', image);
-    setMeta('property', 'og:url', url);
-    setMeta('property', 'og:type', type);
+    setMeta('property', 'og:url', canonicalUrl);
+    setMeta('property', 'og:type', 'article');
     setMeta('name', 'twitter:title', title);
     setMeta('name', 'twitter:description', description);
     setMeta('name', 'twitter:image', image);
-    setMeta('name', 'twitter:url', url);
-
-    if (publishedTime) setMeta('property', 'article:published_time', publishedTime);
-    if (category) setMeta('property', 'article:section', category);
-    if (authorName) setMeta('property', 'article:author', authorName);
+    setMeta('name', 'twitter:url', canonicalUrl);
+    setMeta('property', 'article:published_time', post.published_at || post.created_at);
+    setMeta('property', 'article:section', post.category);
+    setMeta('property', 'article:author', post.author_name);
 
     let canonical = document.querySelector('link[rel="canonical"]');
     if (!canonical) {
@@ -224,87 +230,43 @@ const ArticleDetail = () => {
       canonical.setAttribute('rel', 'canonical');
       document.head.appendChild(canonical);
     }
-    canonical.setAttribute('href', url);
+    canonical.setAttribute('href', canonicalUrl);
 
-    // Dynamic Article Schema (JSON-LD)
-    if (currentPost) {
-      const authorEntity = resolveAuthorEntity(currentPost.author_name);
-      const articleSchema = {
-        '@context': 'https://schema.org',
-        '@type': 'Article',
-        'headline': currentPost.title,
-        'description': currentPost.summary || currentPost.title,
-        'datePublished': currentPost.published_at || currentPost.created_at,
-        'dateModified': currentPost.updated_at || currentPost.published_at || currentPost.created_at,
-        'author': {
-          '@type': 'Person',
-          'name': authorEntity.name,
-          'sameAs': authorEntity.sameAs
-        },
-        'publisher': {
-          '@type': 'Organization',
-          'name': 'Kasi AI',
-          'logo': {
-            '@type': 'ImageObject',
-            'url': 'https://usekasi.com/kasi.png'
-          }
-        },
-        'mainEntityOfPage': url
-      };
-
-      let schemaScript = document.getElementById('article-jsonld');
-      if (!schemaScript) {
-        schemaScript = document.createElement('script');
-        schemaScript.id = 'article-jsonld';
-        schemaScript.type = 'application/ld+json';
-        document.head.appendChild(schemaScript);
-      }
-      schemaScript.textContent = JSON.stringify(articleSchema, null, 2);
-    }
-  };
-
-  useEffect(() => {
-    fetchPostAndRelated();
-    window.scrollTo(0, 0);
-    return () => {
-      document.title = 'Kasi Blog - AI & Social Commerce in Africa';
-      ['article:published_time', 'article:section', 'article:author'].forEach(prop => {
-        const el = document.querySelector(`meta[property="${prop}"]`);
-        if (el) el.remove();
-      });
-      const schemaScript = document.getElementById('article-jsonld');
-      if (schemaScript) schemaScript.remove();
+    const authorEntity = resolveAuthorEntity(post.author_name);
+    const articleSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: post.title,
+      description: post.summary || post.title,
+      datePublished: post.published_at || post.created_at,
+      dateModified: post.updated_at || post.published_at || post.created_at,
+      author: {
+        '@type': 'Person',
+        name: authorEntity.name,
+        sameAs: authorEntity.sameAs,
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Kasi AI',
+        logo: { '@type': 'ImageObject', url: 'https://usekasi.com/kasi.png' },
+      },
+      mainEntityOfPage: canonicalUrl,
     };
-  }, [slug]);
 
-  useEffect(() => {
-    if (post) {
-      const canonicalUrl = `https://blog.usekasi.com/article/${post.slug}`;
-      updateMetaTags({
-        title: `${post.title} | Kasi Blog`,
-        description: post.summary || 'Read the article on the Kasi Blog.',
-        url: canonicalUrl,
-        image: post.featured_image || 'https://usekasi.com/kasi.png',
-        type: 'article',
-        category: post.category,
-        publishedTime: post.published_at || post.created_at,
-        authorName: post.author_name
-      }, post);
+    let schemaScript = document.getElementById('article-jsonld');
+    if (!schemaScript) {
+      schemaScript = document.createElement('script');
+      schemaScript.id = 'article-jsonld';
+      schemaScript.type = 'application/ld+json';
+      document.head.appendChild(schemaScript);
     }
+    schemaScript.textContent = JSON.stringify(articleSchema, null, 2);
   }, [post]);
 
-  useEffect(() => {
-    const handleExternalLinks = () => {
-      const links = document.querySelectorAll('a[href^="https://usekasi.com"]');
-      links.forEach(link => {
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer');
-      });
-    };
-    handleExternalLinks();
-    const timer = setTimeout(handleExternalLinks, 500);
-    return () => clearTimeout(timer);
-  }, [post]);
+  const { html: renderedHtml, headings } = useMemo(
+    () => prepareArticleHtmlAndToc(post?.content || ''),
+    [post?.content]
+  );
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -317,519 +279,266 @@ const ArticleDetail = () => {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
     });
   };
 
   if (error || (!loading && !post)) {
     return (
-      <div className="min-h-screen bg-white flex flex-col justify-center items-center px-6 text-center space-y-4">
-        <AlertTriangle className="w-12 h-12 text-red-500" />
-        <h2 className="text-xl font-bold text-gray-900">Article Not Found</h2>
-        <p className="text-gray-500 max-w-sm">{error}</p>
-        <Link to="/" className="inline-flex items-center gap-2 text-emerald-600 font-bold bg-emerald-50 px-5 py-2.5 rounded-full transition-all">
-          <ArrowLeft size={16} /> Return to Blog
-        </Link>
+      <div className="min-h-screen bg-[#F4F6F1] text-[#0B0F0C] font-bloop flex flex-col justify-between">
+        <BlogNav />
+        <main className="flex-1 pt-36 pb-20 px-6 flex items-center justify-center">
+          <div className="bg-white rounded-[36px] p-10 max-w-md w-full text-center shadow-[0_12px_40px_-16px_rgba(11,15,12,0.08)] space-y-4">
+            <div className="w-12 h-12 rounded-full bg-[#FEF3F2] text-[#D92D20] flex items-center justify-center mx-auto">
+              <AlertTriangle size={22} />
+            </div>
+            <h2 className="font-display text-2xl text-[#0B0F0C]">Article not found</h2>
+            <p className="text-sm text-[#4E5851]">{error || 'This article may have moved or been unpublished.'}</p>
+            <Link to="/" className="pill-btn-dark px-6 py-3 text-sm inline-flex">
+              <ArrowLeft size={15} /> Back to all articles
+            </Link>
+          </div>
+        </main>
+        <BlogFooter />
       </div>
     );
   }
 
-  const headings = post ? extractHeadings(post.content) : [];
-
-  // Filter out current post to get related articles (take 2)
-  const relatedArticles = post
-    ? allPosts.filter(p => p.id !== post.id).slice(0, 2)
-    : [];
-
-  // Social share URLs
+  const relatedArticles = post ? allPosts.filter((p) => p.id !== post.id).slice(0, 2) : [];
   const shareTitle = post ? encodeURIComponent(post.title) : '';
   const shareUrl = encodeURIComponent(window.location.href);
   const linkedinShare = `https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}`;
   const twitterShare = `https://twitter.com/intent/tweet?text=${shareTitle}&url=${shareUrl}`;
-  const hnShare = `https://news.ycombinator.com/submitlink?u=${shareUrl}&t=${shareTitle}`;
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 font-sans tracking-tight antialiased flex flex-col">
-      
-      {/* ── HEADER ── */}
-      <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-gray-100">
-        <div className="max-w-[1200px] mx-auto px-6 h-20 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 py-2 group">
-            <img src="/kasi.png" alt="Kasi Logo" className="h-8 md:h-9 w-auto object-contain" />
-            <span className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-900 font-sans select-none">
-              kasi <span className="text-emerald-600 font-medium">blog</span>
-            </span>
-          </Link>
-          <a 
-            href="https://usekasi.com" 
-            className="text-sm font-bold text-gray-650 hover:text-emerald-600 transition-colors flex items-center gap-1"
+    <div className="min-h-screen bg-[#F4F6F1] text-[#0B0F0C] font-bloop flex flex-col justify-between overflow-x-clip">
+      <BlogNav />
+
+      <main className="flex-1 pt-28 sm:pt-36 pb-20 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1240px] mx-auto">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#ECEFE8] hover:bg-white text-xs font-semibold text-[#0B0F0C] transition-all mb-8"
           >
-            Visit Kasi <ArrowUpRight size={14} />
-          </a>
-        </div>
-      </header>
+            <ArrowLeft size={14} /> All articles
+          </Link>
 
-      {/* ── CONTENT BODY ── */}
-      <main className="flex-1 max-w-[1200px] mx-auto px-6 py-10 w-full">
-        {/* Breadcrumbs Back Button */}
-        <Link to="/" className="inline-flex items-center gap-2 text-sm font-bold text-gray-400 hover:text-black transition-colors mb-6 group">
-          <ArrowLeft size={15} /> All articles
-        </Link>
-
-        {loading ? (
-          <div className="space-y-8 animate-pulse">
-            {/* Sub Header Skeleton */}
-            <div className="space-y-4">
-              <div className="h-3.5 bg-gray-200 rounded w-40" />
-              <div className="space-y-3">
-                <div className="h-8 md:h-12 bg-gray-200 rounded w-3/4" />
-                <div className="h-8 md:h-12 bg-gray-200 rounded w-1/2" />
+          {loading ? (
+            <div className="space-y-8 animate-pulse">
+              <div className="space-y-4 max-w-3xl">
+                <div className="h-5 bg-[#ECEFE8] rounded-full w-44" />
+                <div className="h-12 bg-[#ECEFE8] rounded-2xl w-11/12" />
+                <div className="h-12 bg-[#ECEFE8] rounded-2xl w-2/3" />
               </div>
-              <div className="pt-1.5 pb-6 border-b border-gray-100">
-                <div className="h-3 bg-gray-200 rounded w-24" />
-              </div>
+              <div className="bg-white rounded-[36px] p-8 h-[480px]" />
             </div>
-
-            {/* Column Grid Layout Skeleton */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 pt-8 items-start">
-              
-              {/* LEFT COLUMN: STICKY AUTHOR & SHARING */}
-              <div className="lg:col-span-3 space-y-6 pt-2">
-                <div className="flex lg:flex-col items-center lg:items-start gap-3.5">
-                  <div className="w-12 h-12 lg:w-14 lg:h-14 rounded-full bg-gray-200 shrink-0" />
-                  <div className="space-y-2">
-                    <div className="h-4 bg-gray-250 rounded w-24" />
-                    <div className="h-3 bg-gray-200 rounded w-16" />
-                  </div>
+          ) : (
+            <>
+              {/* Article Title Header */}
+              <div className="space-y-5 pb-10 border-b border-[#E4E8DF]">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="px-3.5 py-1 rounded-full bg-[#CCF4E8] text-[#0F5533] text-xs font-semibold">
+                    {post.category}
+                  </span>
+                  <span className="font-mono-labels text-xs text-[#4E5851] uppercase">
+                    {formatDate(post.published_at || post.created_at)} · {post.read_time} min read
+                  </span>
                 </div>
 
-                <div className="space-y-3 pt-6 border-t border-gray-100">
-                  <div className="h-3 bg-gray-200 rounded w-28" />
-                  <div className="flex gap-2.5">
-                    {[1, 2, 3, 4].map(i => (
-                      <div key={i} className="w-8 h-8 rounded-full bg-gray-150" />
-                    ))}
-                  </div>
-                </div>
+                <h1 className="font-display font-normal text-3xl sm:text-5xl lg:text-[54px] text-[#0B0F0C] tracking-[-0.036em] leading-[1.08] max-w-4xl">
+                  {post.title}
+                </h1>
               </div>
 
-              {/* CENTER COLUMN: THE MAIN ARTICLE BODY */}
-              <div className="lg:col-span-6 space-y-8">
-                <div className="rounded-2xl overflow-hidden aspect-video bg-gray-150 w-full h-[400px]" />
-                
-                <div className="border-l-4 border-gray-300 bg-gray-50/70 border border-gray-200/80 rounded-2xl p-6 space-y-3">
-                  <div className="h-3 bg-gray-250 rounded w-20" />
-                  <div className="space-y-2">
-                    <div className="h-4 bg-gray-200 rounded w-full" />
-                    <div className="h-4 bg-gray-200 rounded w-5/6" />
-                  </div>
-                </div>
-
-                <div className="space-y-6">
-                  <div className="space-y-2.5">
-                    <div className="h-4 bg-gray-200 rounded w-full" />
-                    <div className="h-4 bg-gray-200 rounded w-11/12" />
-                    <div className="h-4 bg-gray-200 rounded w-5/6" />
-                  </div>
-                  <div className="h-6 bg-gray-250 rounded w-1/3 pt-4" />
-                  <div className="space-y-2.5">
-                    <div className="h-4 bg-gray-200 rounded w-full" />
-                    <div className="h-4 bg-gray-200 rounded w-full" />
-                    <div className="h-4 bg-gray-200 rounded w-3/4" />
-                  </div>
-                </div>
-              </div>
-
-              {/* RIGHT COLUMN: STICKY TABLE OF CONTENTS */}
-              <div className="lg:col-span-3 space-y-4 pl-3 hidden lg:block">
-                <div className="h-3 bg-gray-250 rounded w-24" />
-                <div className="border-l border-gray-150 pl-4 space-y-3">
-                  <div className="h-3 bg-gray-150 rounded w-3/4" />
-                  <div className="h-3 bg-gray-150 rounded w-1/2" />
-                  <div className="h-3 bg-gray-150 rounded w-2/3" />
-                  <div className="h-3 bg-gray-150 rounded w-3/5" />
-                </div>
-              </div>
-
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Sub Header */}
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-emerald-600">
-                <span>{post.category}</span>
-                <span className="text-gray-300">/</span>
-                <span>{formatDate(post.published_at || post.created_at)}</span>
-              </div>
-
-              <h1 className="text-3xl md:text-5xl font-extrabold text-gray-900 tracking-tight leading-tight max-w-4xl">
-                {post.title}
-              </h1>
-
-              <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-widest pt-1.5 pb-6 border-b border-gray-100">
-                {post.read_time} MINUTES READ
-              </div>
-            </div>
-
-        {/* Column Grid Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 pt-8 items-start">
-          
-          {/* LEFT COLUMN: STICKY AUTHOR & SHARING */}
-          <div className="lg:col-span-3 lg:sticky lg:top-28 space-y-6 pt-2">
-            {/* Author row */}
-            <div className="flex lg:flex-col items-center lg:items-start gap-3.5">
-              {post.author_image ? (
-                <img src={post.author_image} alt={post.author_name} className="w-12 h-12 lg:w-14 lg:h-14 rounded-full object-cover border border-gray-150 shadow-sm" />
-              ) : (
-                <div className="w-12 h-12 lg:w-14 lg:h-14 rounded-full bg-emerald-55 text-emerald-600 flex items-center justify-center font-bold text-lg border border-emerald-100 shrink-0">
-                  {post.author_name.charAt(0)}
-                </div>
-              )}
-              <div>
-                <p className="text-sm font-extrabold text-gray-900 leading-none">{post.author_name}</p>
-                <p className="text-xs text-gray-400 mt-1">{post.author_role}</p>
-              </div>
-            </div>
-
-            {/* Social shares */}
-            <div className="space-y-3 pt-6 border-t border-gray-100">
-              <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                SHARE THIS ARTICLE
-              </span>
-              <div className="flex gap-2.5">
-                <a 
-                  href={linkedinShare}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-8 h-8 rounded-full bg-gray-50 border border-gray-150 hover:bg-gray-100 text-gray-500 flex items-center justify-center font-bold text-xs transition-all"
-                  title="Share on LinkedIn"
-                >
-                  in
-                </a>
-                <a 
-                  href={twitterShare}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-8 h-8 rounded-full bg-gray-50 border border-gray-150 hover:bg-gray-100 text-gray-500 flex items-center justify-center font-bold text-xs transition-all"
-                  title="Share on X / Twitter"
-                >
-                  X
-                </a>
-                <a 
-                  href={hnShare}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-8 h-8 rounded-full bg-gray-50 border border-gray-150 hover:bg-gray-100 text-gray-500 flex items-center justify-center font-mono font-bold text-xs transition-all"
-                  title="Share on Hacker News"
-                >
-                  Y
-                </a>
-                <button 
-                  onClick={handleCopyLink}
-                  className={`w-8 h-8 rounded-full border flex items-center justify-center text-xs transition-all ${
-                    copied 
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-600' 
-                      : 'bg-gray-50 border-gray-150 hover:bg-gray-100 text-gray-555'
-                  }`}
-                  title="Copy link"
-                >
-                  <Link2 size={13} />
-                </button>
-              </div>
-              {copied && <span className="block text-[10px] text-emerald-600 font-bold animate-pulse">Link copied!</span>}
-            </div>
-          </div>
-
-          {/* CENTER COLUMN: THE MAIN ARTICLE BODY */}
-          <div className="lg:col-span-6 space-y-8">
-            {/* Banner Cover Image */}
-            {post.featured_image && (
-              <div className="rounded-2xl overflow-hidden shadow-sm max-h-[440px] border border-gray-100 bg-gray-50">
-                <img src={post.featured_image} alt={post.title} className="w-full h-full object-cover" />
-              </div>
-            )}
-
-            {/* Summary Box */}
-            {post.summary && (
-              <div className="border-l-4 border-emerald-500 bg-gray-50/70 border border-gray-200/80 rounded-2xl p-6 shadow-sm">
-                <span className="block text-xs font-bold text-emerald-600 uppercase tracking-widest mb-2">
-                  ✦ SUMMARY
-                </span>
-                <p className="text-gray-800 text-base leading-relaxed italic">
-                  {post.summary}
-                </p>
-              </div>
-            )}
-
-            {/* HTML or Markdown rendered body */}
-            <article 
-              className="prose max-w-none text-gray-700 select-text"
-              dangerouslySetInnerHTML={{ 
-                __html: (post.content && post.content.trim().startsWith('<')) 
-                  ? post.content 
-                  : parseMarkdown(post.content) 
-              }}
-            />
-
-            {/* ── RELATED ARTICLES ("More blog posts to read") ── */}
-            {relatedArticles.length > 0 && (
-              <div className="pt-10 border-t border-gray-100 space-y-6">
-                <h3 className="text-xl font-bold text-gray-900">
-                  More blog posts to read
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                  {relatedArticles.map(rel => (
-                    <Link 
-                      key={rel.id} 
-                      to={`/article/${rel.slug}`} 
-                      className="group flex flex-col bg-white rounded-2xl overflow-hidden hover:scale-[1.01] transition-transform"
-                    >
-                      <div className="w-full aspect-video bg-gray-50 rounded-xl overflow-hidden border border-gray-100">
-                        {rel.featured_image ? (
-                          <img src={rel.featured_image} alt={rel.title} className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-500" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-300">
-                            <BookOpen size={24} />
-                          </div>
-                        )}
+              {/* 3-Column Editorial Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 pt-10 items-start">
+                {/* Left Column: Sticky Author & Share */}
+                <aside className="lg:col-span-3 lg:sticky lg:top-28 space-y-6">
+                  <div className="bg-white rounded-[28px] p-5 shadow-[0_10px_30px_-14px_rgba(11,15,12,0.06)] space-y-5">
+                    <div className="flex items-center gap-3.5">
+                      {post.author_image ? (
+                        <img
+                          src={post.author_image}
+                          alt={post.author_name}
+                          className="w-12 h-12 rounded-full object-cover bg-[#ECEFE8] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-full bg-[#CCF4E8] text-[#1A7A4A] flex items-center justify-center font-semibold text-base shrink-0">
+                          {(post.author_name || 'K').charAt(0)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#0B0F0C] leading-tight truncate">
+                          {post.author_name}
+                        </p>
+                        <p className="text-xs text-[#4E5851] mt-0.5 truncate">{post.author_role}</p>
                       </div>
-                      <div className="py-3.5 space-y-1">
-                        <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">{rel.category}</span>
-                        <h4 className="font-bold text-gray-900 leading-snug group-hover:text-emerald-600 transition-colors line-clamp-2">{rel.title}</h4>
-                        <span className="block text-[10px] text-gray-400 mt-1">{formatDate(rel.published_at || rel.created_at)}</span>
+                    </div>
+
+                    <div className="pt-4 border-t border-[#E4E8DF] space-y-2.5">
+                      <span className="block font-mono-labels text-[10px] text-[#4E5851] uppercase tracking-wider">
+                        Share article
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={linkedinShare}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-9 h-9 rounded-full bg-[#F4F6F1] hover:bg-[#DBF361] text-[#0B0F0C] flex items-center justify-center font-semibold text-xs transition-colors"
+                          title="Share on LinkedIn"
+                        >
+                          in
+                        </a>
+                        <a
+                          href={twitterShare}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-9 h-9 rounded-full bg-[#F4F6F1] hover:bg-[#DBF361] text-[#0B0F0C] flex items-center justify-center font-semibold text-xs transition-colors"
+                          title="Share on X"
+                        >
+                          X
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleCopyLink}
+                          className={`inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                            copied ? 'bg-[#CCF4E8] text-[#0F5533]' : 'bg-[#F4F6F1] hover:bg-[#ECEFE8] text-[#0B0F0C]'
+                          }`}
+                          title="Copy link"
+                        >
+                          {copied ? <Check size={13} /> : <Link2 size={13} />}
+                          <span>{copied ? 'Copied' : 'Copy link'}</span>
+                        </button>
                       </div>
-                    </Link>
-                  ))}
+                    </div>
+                  </div>
+                </aside>
+
+                {/* Center Column: Article Body */}
+                <div className="lg:col-span-6 space-y-8">
+                  <div className="bg-white rounded-[36px] p-6 sm:p-10 shadow-[0_12px_40px_-16px_rgba(11,15,12,0.06)] space-y-8">
+                    {post.featured_image && (
+                      <div className="rounded-[24px] overflow-hidden max-h-[440px] bg-[#ECEFE8]">
+                        <img src={post.featured_image} alt={post.title} className="w-full h-full object-cover" />
+                      </div>
+                    )}
+
+                    {post.summary && (
+                      <div className="bg-[#CCF4E8]/55 rounded-[24px] p-6">
+                        <span className="block font-mono-labels text-[10.5px] font-semibold text-[#0F5533] uppercase tracking-wider mb-2">
+                          Key Takeaway
+                        </span>
+                        <p className="text-[#0B0F0C] text-base leading-relaxed">{post.summary}</p>
+                      </div>
+                    )}
+
+                    <article
+                      className="prose max-w-none select-text"
+                      dangerouslySetInnerHTML={{ __html: renderedHtml }}
+                    />
+                  </div>
+
+                  {/* Related Articles */}
+                  {relatedArticles.length > 0 && (
+                    <div className="pt-4 space-y-5">
+                      <h3 className="font-display text-2xl text-[#0B0F0C] tracking-[-0.02em]">
+                        More dispatches from Kasi
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        {relatedArticles.map((rel) => (
+                          <Link
+                            key={rel.id}
+                            to={`/article/${rel.slug}`}
+                            className="group flex flex-col bg-white rounded-[28px] p-4 shadow-[0_10px_32px_-16px_rgba(11,15,12,0.06)] hover:-translate-y-0.5 transition-all"
+                          >
+                            <div className="w-full aspect-[16/10] bg-[#ECEFE8] rounded-[18px] overflow-hidden">
+                              {rel.featured_image ? (
+                                <img
+                                  src={rel.featured_image}
+                                  alt={rel.title}
+                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[#4E5851]">
+                                  <BookOpen size={22} />
+                                </div>
+                              )}
+                            </div>
+                            <div className="pt-3.5 px-1 space-y-1.5">
+                              <span className="font-mono-labels text-[10px] text-[#1A7A4A] uppercase tracking-wider">
+                                {rel.category}
+                              </span>
+                              <h4 className="font-display font-medium text-base text-[#0B0F0C] leading-snug group-hover:text-[#1A7A4A] transition-colors line-clamp-2">
+                                {rel.title}
+                              </h4>
+                              <span className="block font-mono-labels text-[10.5px] text-[#4E5851]">
+                                {formatDate(rel.published_at || rel.created_at)}
+                              </span>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Signature Dark + Lime Kasi CTA Card (matches usekasi.com FinalCtaSection) */}
+                  <div className="bg-[#0B0F0C] text-white rounded-[36px] p-8 sm:p-10 relative overflow-hidden">
+                    <div className="relative z-10 space-y-4">
+                      <span className="inline-block font-mono-labels text-[11px] uppercase tracking-wider px-3 py-1 rounded-full bg-white/10 text-[#DBF361]">
+                        AI Sales Operating System
+                      </span>
+                      <h3 className="font-display font-normal text-2xl sm:text-3xl tracking-[-0.03em] leading-tight">
+                        Turn your WhatsApp & Instagram DMs into settled orders.
+                      </h3>
+                      <p className="text-white/70 text-sm sm:text-[15px] leading-relaxed max-w-lg">
+                        Kasi answers buyers 24/7, negotiates within your price rules, calculates road-distance delivery fees, verifies Paystack checkout, and queues paid orders for fulfilment.
+                      </p>
+                      <div className="pt-2 flex flex-wrap items-center gap-3">
+                        <a href="https://usekasi.com/signup" className="pill-btn-lime px-6 py-3 text-sm">
+                          <span>Start free</span>
+                          <ArrowRight size={15} />
+                        </a>
+                        <a
+                          href="https://usekasi.com/try"
+                          className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 text-white text-sm font-medium transition-colors"
+                        >
+                          <span>Try live demo</span>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
 
-            {/* Neubrutalist CTA Box at bottom of article */}
-            <div className="bg-[#1A7A4A] text-white rounded-3xl p-8 mt-12 shadow-lg border-[1.5px] border-black relative overflow-hidden group">
-              <div className="absolute inset-0 opacity-[0.08] bg-[radial-gradient(#fff_1.5px,transparent_1.5px)] [background-size:24px_24px] pointer-events-none" />
-              <div className="relative z-10 space-y-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 border border-white/20 text-white text-[11px] font-bold uppercase tracking-wider rounded-full">
-                  READY FOR AUTOPILOT?
-                </div>
-                <h3 className="text-2xl font-black font-sans leading-tight">Ready to streamline your business?</h3>
-                <p className="text-white/80 text-sm leading-relaxed max-w-md">
-                  Join thousands of merchants using Kasi AI to handle customer conversations, invoices, payments, and payouts automatically via WhatsApp.
-                </p>
-                <a 
-                  href="https://usekasi.com/signup" 
-                  className="inline-flex items-center gap-2 bg-white hover:bg-green-50 text-[#1A7A4A] font-black px-6 py-3.5 rounded-full shadow-md transition-all hover:scale-[1.02] text-sm border border-black cursor-pointer"
-                >
-                  Get Started with Kasi <ArrowRight size={16} className="stroke-[3]" />
-                </a>
+                {/* Right Column: Sticky Table of Contents */}
+                <aside className="lg:col-span-3 lg:sticky lg:top-28 h-fit hidden lg:block">
+                  {headings.length > 0 && (
+                    <div className="bg-white rounded-[28px] p-5 shadow-[0_10px_30px_-14px_rgba(11,15,12,0.06)] space-y-3.5">
+                      <span className="block font-mono-labels text-[10px] font-semibold text-[#4E5851] uppercase tracking-wider">
+                        On this page
+                      </span>
+                      <nav className="border-l border-[#E4E8DF] pl-3.5 space-y-2.5 text-xs font-medium text-[#4E5851]">
+                        {headings.map((heading, index) => (
+                          <a
+                            key={index}
+                            href={`#${heading.id}`}
+                            className={`block hover:text-[#0B0F0C] transition-colors leading-snug ${
+                              heading.level === 3 ? 'pl-3 text-[11.5px]' : ''
+                            }`}
+                          >
+                            {heading.title}
+                          </a>
+                        ))}
+                      </nav>
+                    </div>
+                  )}
+                </aside>
               </div>
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN: STICKY TABLE OF CONTENTS ("ON THIS PAGE") */}
-          <div className="lg:col-span-3 lg:sticky lg:top-28 h-fit hidden lg:block">
-            {headings.length > 0 && (
-              <div className="space-y-4 pl-3">
-                <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                  ON THIS PAGE
-                </span>
-                <nav className="relative border-l border-gray-150 pl-4 space-y-3.5 text-xs font-semibold text-gray-400">
-                  {/* Left indicator accent line active marker */}
-                  <div className="absolute left-[-1px] top-0.5 w-[2px] h-3.5 bg-emerald-500" />
-                  {headings.map((heading, index) => (
-                    <a
-                      key={index}
-                      href={`#${heading.id}`}
-                      className={`block hover:text-black transition-colors ${
-                        heading.level === 3 ? 'pl-3 text-[11px]' : ''
-                      }`}
-                    >
-                      {heading.title}
-                    </a>
-                  ))}
-                </nav>
-              </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
-      </>
-    )}
-  </main>
+      </main>
 
-      {/* ── NEUBRUTALIST REBRAND DARK FOOTER (Identical to usekasi.com main site) ── */}
-      <footer className="bg-[#0A0A0A] text-[#9ca3af] py-20 font-sans select-none text-left border-t border-black">
-        <div className="max-w-[1200px] mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-12 mb-16 items-start">
-            {/* Column 1 — Brand */}
-            <div className="lg:col-span-4 space-y-5">
-              <span className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                <img
-                  src="/kasi.png"
-                  alt="Kasi"
-                  className="w-6 h-6 object-contain shrink-0 select-none"
-                />
-                <span>Kasi AI</span>
-              </span>
-              <p className="text-[15px] text-white/55 leading-relaxed font-medium max-w-xs mt-4">
-                Your AI sales agent that never sleeps.
-              </p>
-            </div>
-
-            {/* Column 2 — PRODUCT */}
-            <div className="lg:col-span-3 space-y-4">
-              <h4 className="text-[12px] font-bold text-white/40 uppercase tracking-widest">
-                PRODUCT
-              </h4>
-              <ul className="space-y-3 text-[15px] font-medium">
-                <li>
-                  <a href="https://usekasi.com#dms" className="text-white/70 hover:text-white transition-colors">
-                    Direct Messages
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#invoices" className="text-white/70 hover:text-white transition-colors">
-                    Invoices & Payments
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#negotiation" className="text-white/70 hover:text-white transition-colors">
-                    Negotiations
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#logistics" className="text-white/70 hover:text-white transition-colors">
-                    Logistics
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#bookings" className="text-white/70 hover:text-white transition-colors">
-                    Booking & Scheduling
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#customer-intelligence" className="text-white/70 hover:text-white transition-colors">
-                    Customer Intelligence
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com#pricing" className="text-white/70 hover:text-white transition-colors">
-                    Pricing
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            {/* Column 3 — INTEGRATIONS */}
-            <div className="lg:col-span-3 space-y-4">
-              <h4 className="text-[12px] font-bold text-white/40 uppercase tracking-widest">
-                INTEGRATIONS
-              </h4>
-              <ul className="space-y-3 text-[15px] font-medium text-white/70">
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    WhatsApp API
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Instagram DMs
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Facebook Messenger
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Telegram
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Paystack
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Google Calendar
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            {/* Column 4 — COMPANY */}
-            <div className="lg:col-span-2 space-y-4">
-              <h4 className="text-[12px] font-bold text-white/40 uppercase tracking-widest">
-                COMPANY
-              </h4>
-              <ul className="space-y-3 text-[15px] font-medium text-white/70">
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    About Endogenous
-                  </a>
-                </li>
-                <li>
-                  <a href="https://blog.usekasi.com" className="hover:text-white transition-colors">
-                    Blog
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com" className="hover:text-white transition-colors">
-                    Careers
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com/privacy" className="hover:text-white transition-colors">
-                    Privacy Policy
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com/terms" className="hover:text-white transition-colors">
-                    Terms of Service
-                  </a>
-                </li>
-                <li>
-                  <a href="https://usekasi.com/data-deletion" className="hover:text-white transition-colors">
-                    Data Deletion
-                  </a>
-                </li>
-                <li>
-                  <a href="mailto:support@usekasi.com" className="hover:text-white transition-colors">
-                    Contact
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Bottom Bar */}
-          <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-            <span className="text-[13px] text-white/40 font-medium">
-              © 2026 Endogenous Technologies. All rights reserved.
-            </span>
-
-            {/* Social icons */}
-            <div className="flex items-center gap-3">
-              {[
-                { icon: <Instagram size={16} />, url: "https://www.instagram.com/kasi.official_ai" },
-                { icon: <Twitter size={16} />, url: "https://x.com/hq_kasi" },
-                { icon: <Linkedin size={16} />, url: "https://www.linkedin.com/company/122863967/" },
-              ].map((soc, idx) => (
-                <a
-                  key={idx}
-                  href={soc.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-8 h-8 rounded-full border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:border-white transition-all"
-                >
-                  {soc.icon}
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </footer>
+      <BlogFooter />
     </div>
   );
 };
